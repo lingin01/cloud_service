@@ -1,0 +1,15 @@
+# 临时目录中的模拟正式配置，无数据库、无网络访问。
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:1/fixture_production
+    username: test-config
+    password: "${fixture.password}"
+jwt:
+  secret: "${fixture.jwt}"
+cleaning:
+  plc:
+    devices:
+      - id: test-production
+        enabled: true
+        host: cabinet.invalid
+        port: 502

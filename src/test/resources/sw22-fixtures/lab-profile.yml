@@ -1,0 +1,18 @@
+# 仅供配置绑定。测试没有数据源和采集器。
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:1/smartwash_field_lab?useSSL=false
+jwt:
+  secret: "${fixture.jwt}"
+cleaning:
+  lab:
+    enabled: true
+    container-mode: "${SMARTWASH_CONTAINER:false}"
+  history:
+    database-time-zone: Asia/Shanghai
+  plc:
+    devices:
+      - id: test-simulator
+        enabled: true
+        host: "${LAB_PLC_HOST:127.0.0.1}"
+        port: 1502

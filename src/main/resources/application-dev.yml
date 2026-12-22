@@ -1,0 +1,23 @@
+spring:
+  config:
+    # IDE 启动时直接读取项目根目录的本机配置；文件中的值覆盖下方示例默认值。
+    import: optional:file:./application-local.yml
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/cloud_service?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+
+jwt:
+  # 本机固定密钥写在 application-local.yml；环境变量仅为可选兼容入口。
+  secret: ${JWT_SECRET:}
+  expiration: 2592000000
+  refresh-expiration: 7776000000
+
+# 先在目标库执行 schema.sql；当前采集链路尚未生成历史批次。
+cleaning:
+  history:
+    persistence-interval-ms: 2000
+    # 执行对应迁移并核对系统绑定后启用；关闭时仍保留旧接口和实时读取。
+    runtime-enabled: false
+    spool-directory: var/history-inbox

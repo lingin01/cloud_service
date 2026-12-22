@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <conversionRule conversionWord="safeLine" converterClass="com.company.project.infrastructure.logging.MaintenanceLine"/>
+    <property name="LOG_PATH" value="${SMARTWASH_LOG_DIR:-./logs}"/>
+    <property name="LOG_PATTERN" value="%d{yyyy-MM-dd HH:mm:ss,Asia/Shanghai} [%thread] %-5level %logger{36} - %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/iot-platform-%d{yyyy-MM-dd,Asia/Shanghai}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>100MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>ERROR</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/iot-platform-error-%d{yyyy-MM-dd,Asia/Shanghai}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>50MB</totalSizeCap>
+            <cleanHistoryOnStart>true</cleanHistoryOnStart>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 页面日志使用独立的非阻塞队列。控制台副本进入现场服务日志和原有按日备份。 -->
+    <appender name="PAGE_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/page-activity-%d{yyyy-MM-dd,Asia/Shanghai}.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>128MB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${LOG_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="PAGE_DISK_QUEUE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="PAGE_FILE"/>
+    </appender>
+    <appender name="PAGE_JOURNAL_QUEUE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="CONSOLE"/>
+    </appender>
+    <logger name="smartwash.page.activity" level="INFO" additivity="false">
+        <appender-ref ref="PAGE_DISK_QUEUE"/><appender-ref ref="PAGE_JOURNAL_QUEUE"/>
+    </logger>
+
+    <logger name="org.springframework.boot.SpringApplication" level="OFF"/>
+    <logger name="org.springframework.boot.diagnostics.LoggingFailureAnalysisReporter" level="OFF"/>
+    <logger name="org.springframework.boot.web.servlet.context.AnnotationConfigServletWebServerApplicationContext" level="ERROR"/>
+    <logger name="org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration" level="ERROR"/>
+    <!-- 现场诊断只接收相关类。写盘滞后时不阻塞业务，原日志与持久队列仍各自保留。 -->
+    <appender name="FIELD_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/运行资料/%d{yyyy-MM-dd,Asia/Shanghai}/%d{yyyy.MM.dd,Asia/Shanghai,aux}_采集队列与入库.log</fileNamePattern>
+        </rollingPolicy>
+        <encoder><pattern>${LOG_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="FIELD_ASYNC" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="FIELD_FILE"/>
+    </appender>
+    <logger name="com.company.project.repository.cleaning.SchemaJdbc"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.info.buffer.plc.PlcHistorySpool"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.info.buffer.cleaning.OrdinaryWriteBuffer"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.service.cleaning.FieldEventJournal"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.service.cleaning.FieldPointLogService"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.service.diagnostics.RoundCsvRecorder"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.service.statistics.RuntimeHistory"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.repository.cleaning.RunCommitStore"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.repository.cleaning.EventDataStore"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.presentation.web.FieldProgressReporter" level="INFO" additivity="false"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project.info.buffer.plc.PlcMessageBuffer"><appender-ref ref="FIELD_ASYNC"/></logger>
+    <logger name="com.company.project" level="INFO"/>
+
+    <appender name="READ_FIELD_FILE" class="com.company.project.infrastructure.logging.FieldFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/运行资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_现场行为.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="READ_FIELD" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="READ_FIELD_FILE"/>
+    </appender>
+    <logger name="smartwash.read.field" level="INFO" additivity="false"><appender-ref ref="READ_FIELD"/></logger>
+    <appender name="READ_BUSINESS_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/运行资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_业务处理.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="READ_BUSINESS" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="READ_BUSINESS_FILE"/>
+    </appender>
+    <logger name="smartwash.read.business" level="INFO" additivity="false"><appender-ref ref="READ_BUSINESS"/></logger>
+    <appender name="READ_PAGE_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/运行资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_页面操作.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="READ_PAGE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="READ_PAGE_FILE"/>
+    </appender>
+    <logger name="smartwash.read.page" level="INFO" additivity="false"><appender-ref ref="READ_PAGE"/></logger>
+    <appender name="READ_SYSTEM_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/运行资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_系统运行.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="READ_SYSTEM" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="READ_SYSTEM_FILE"/>
+    </appender>
+    <logger name="smartwash.read.system" level="INFO" additivity="false"><appender-ref ref="READ_SYSTEM"/><appender-ref ref="DETAIL_SYSTEM"/></logger>
+
+    <appender name="DETAIL_FIELD_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/技术资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_现场行为明细.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="DETAIL_FIELD" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="DETAIL_FIELD_FILE"/>
+    </appender>
+    <logger name="smartwash.detail.field" level="INFO" additivity="false"><appender-ref ref="DETAIL_FIELD"/></logger>
+    <appender name="DETAIL_SYSTEM_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/技术资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_系统运行明细.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="DETAIL_SYSTEM" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="DETAIL_SYSTEM_FILE"/>
+    </appender>
+    <logger name="smartwash.detail.system" level="INFO" additivity="false"><appender-ref ref="DETAIL_SYSTEM"/></logger>
+    <appender name="DETAIL_PAGE_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/技术资料/%d{yyyy-MM-dd,Asia/Shanghai,aux}/%d{yyyy-MM-dd,Asia/Shanghai}_页面操作明细.%i.log</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize>
+        </rollingPolicy>
+        <encoder><pattern>%safeLine%nopex%n</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+    <appender name="DETAIL_PAGE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="DETAIL_PAGE_FILE"/>
+    </appender>
+    <logger name="smartwash.detail.page" level="INFO" additivity="false"><appender-ref ref="DETAIL_PAGE"/></logger>
+    <appender name="PIPE_WARN" class="ch.qos.logback.classic.AsyncAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter"><level>WARN</level></filter>
+        <queueSize>512</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="READ_SYSTEM_FILE"/>
+    </appender>
+    <logger name="smartwash.read.pipe" level="INFO" additivity="false">
+        <appender-ref ref="PIPE_WARN"/>
+        <appender-ref ref="DETAIL_SYSTEM"/>
+    </logger>
+
+
+    <logger name="com.company.project.config.CutoverOutputCheck" level="INFO"/>
+    <logger name="smartwash.cutover.outputs" level="INFO"/>
+    <root level="WARN">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+        <appender-ref ref="ERROR_FILE"/>
+    </root>
+
+</configuration>

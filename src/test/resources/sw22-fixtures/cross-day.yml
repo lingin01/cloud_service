@@ -1,0 +1,19 @@
+# 临时目录中的模拟跨日批次。采样、提交日志及数据库应答由测试构造。
+cleaning:
+  history:
+    evidence-retention:
+      enabled: true
+      cleanup-enabled: true
+      direct-cleanup: true
+      cleanup-after-settlement: true
+      retain-calendar-days: 2
+      removed-prefix:
+        source: fixture
+        record-key: RUN-00000000-0000-4000-8000-000000000001
+        run-code: "20261217901"
+        batch: 00000000-0000-4000-8000-000000000002
+        start: "2026-12-17T15:30:00Z"
+        end: "2026-12-17T16:30:00.123Z"
+        components: 36
+        totals: 24
+        representatives: 12

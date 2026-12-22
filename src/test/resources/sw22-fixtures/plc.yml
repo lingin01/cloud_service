@@ -1,0 +1,51 @@
+# 仅用于绑定及模拟字节交换。设备、标定与测量通道均为合成值。
+# 总开关与写入默认关闭，传输测试在构造模拟客户端时显式启用。
+cleaning:
+  plc:
+    enabled: false
+    devices:
+      - id: mock-cabinet
+        host: cabinet.invalid
+        port: 1
+        enabled: true
+        writes-enabled: false
+        operation-mode-covers-force-batch: true
+        verified-lowest-encoder-counts: {"1": 100}
+        emergency-stop: {id: stop, symbol: M15, address: 15, function-code: 5, data-type: BOOLEAN, value: 1, enabled: true}
+        parameter-commit: {id: commit, symbol: M20, address: 20, function-code: 5, data-type: BOOLEAN, value: 1, enabled: true}
+        points:
+          - {id: operationMode, field: operationMode, symbol: M10, address: 10, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, enabled: true}
+          - {id: automaticCycleActive, field: automaticCycleActive, symbol: M106, address: 106, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, enabled: true}
+          - {id: automaticRunState, field: automaticRunState, symbol: D200, address: 200, function-code: 3, data-type: INT16, read-group-key: RUN_STATE, enabled: true}
+          - {id: systemState, field: systemState, symbol: D201, address: 201, function-code: 3, data-type: INT16, read-group-key: RUN_STATE, enabled: true}
+          - {id: fault, field: fault, symbol: M880, address: 880, function-code: 1, data-type: BOOLEAN, read-group-key: FAULT_STATUS, enabled: true}
+          - {id: winchUp-1, field: winchUp, symbol: M402, address: 402, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 1, winch-id: test-drive-1, enabled: true}
+          - {id: winchDown-1, field: winchDown, symbol: M403, address: 403, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 1, winch-id: test-drive-1, enabled: true}
+          - {id: winchUp-2, field: winchUp, symbol: M404, address: 404, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 2, winch-id: test-drive-2, enabled: true}
+          - {id: winchDown-2, field: winchDown, symbol: M405, address: 405, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 2, winch-id: test-drive-2, enabled: true}
+          - {id: winchUp-3, field: winchUp, symbol: M406, address: 406, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 3, winch-id: test-drive-3, enabled: true}
+          - {id: winchDown-3, field: winchDown, symbol: M407, address: 407, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 3, winch-id: test-drive-3, enabled: true}
+          - {id: winchUp-4, field: winchUp, symbol: M408, address: 408, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 4, winch-id: test-drive-4, enabled: true}
+          - {id: winchDown-4, field: winchDown, symbol: M409, address: 409, function-code: 1, data-type: BOOLEAN, read-group-key: RUN_STATE, index: 4, winch-id: test-drive-4, enabled: true}
+          - {id: ropeTension, field: ropeTension, symbol: D880, address: 880, function-code: 3, data-type: INT16, read-group-key: SENSOR_FORCE, unit: kg, winch-id: test-drive-1, sensor-id: test-sensor, rope-id: test-rope, enabled: true}
+          - {id: winchTorque, field: winchTorque, symbol: D882, address: 882, function-code: 3, data-type: INT16, read-group-key: MOTOR_FORCE, unit: kg, winch-id: test-drive-1, sensor-id: test-motor, enabled: true}
+          - {id: encoderCount, field: encoderCount, symbol: D884, address: 884, function-code: 3, data-type: INT32, read-group-key: HEIGHT_SPEED, winch-id: test-drive-1, sensor-id: test-encoder, enabled: true}
+          - {id: settingsStartHour, field: settingsStartHour, symbol: D105, address: 105, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: settingsStartMinute, field: settingsStartMinute, symbol: D106, address: 106, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: min, enabled: true}
+          - {id: settingsIntervalHour, field: settingsIntervalHour, symbol: D108, address: 108, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: settingsIntervalMinute, field: settingsIntervalMinute, symbol: D109, address: 109, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: min, enabled: true}
+          - {id: settingsSpeed, field: settingsSpeed, symbol: D110, address: 110, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: m/min, enabled: true}
+          - {id: settingsDownSpeed, field: settingsDownSpeed, symbol: D91, address: 91, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: m/min, enabled: true}
+          - {id: settingsTopDwellHour, field: settingsTopDwellHour, symbol: D111, address: 111, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: settingsTopDwellMinute, field: settingsTopDwellMinute, symbol: D112, address: 112, function-code: 3, data-type: INT16, read-group-key: RUN_PARAMETERS, encoding: IDENTITY, unit: min, enabled: true}
+          - {id: nextStartHour, field: nextStartHour, symbol: D20, address: 20, function-code: 3, data-type: INT16, read-group-key: RUN_STATE, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: nextStartMinute, field: nextStartMinute, symbol: D21, address: 21, function-code: 3, data-type: INT16, read-group-key: RUN_STATE, encoding: IDENTITY, unit: min, enabled: true}
+        parameters:
+          - {id: startHour, field: startHour, symbol: D100, address: 100, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: startMinute, field: startMinute, symbol: D101, address: 101, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: min, enabled: true}
+          - {id: intervalHour, field: intervalHour, symbol: D102, address: 102, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: intervalMinute, field: intervalMinute, symbol: D103, address: 103, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: min, enabled: true}
+          - {id: settingSpeed, field: settingSpeed, symbol: D104, address: 104, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: m/min, enabled: true}
+          - {id: settingDownSpeed, field: settingDownSpeed, symbol: D90, address: 90, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: m/min, enabled: true}
+          - {id: topDwellHour, field: topDwellHour, symbol: D113, address: 113, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: h, enabled: true}
+          - {id: topDwellMinute, field: topDwellMinute, symbol: D114, address: 114, function-code: 6, data-type: INT16, encoding: IDENTITY, unit: min, enabled: true}

@@ -1,0 +1,7 @@
+# 固定现场复现输入的原始换行，避免 Git 自动改写组件标识或打包资源。
+* -text
+*.glb binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

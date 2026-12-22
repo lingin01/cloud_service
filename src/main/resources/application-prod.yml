@@ -1,0 +1,27 @@
+# 正式连接沿用已有application-local.yml，不再维护第二份数据库和密钥。
+spring:
+  config:
+    import: file:./application-local.yml
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: never
+jwt:
+  expiration: 2592000000
+  refresh-expiration: 7776000000
+cleaning:
+  plc:
+    enabled: true
+    database-configuration: true
+  lab:
+    enabled: false
+    seed-accounts: false
+  history:
+    # 已有 UTC 库先执行时间迁移。启动时校验数据库标记与本配置一致。
+    database-time-zone: UTC
+    runtime-enabled: true
+    persistence-interval-ms: 2000
+    spool-directory: var/production/history-inbox
+  exports:
+    directory: var/production/exports

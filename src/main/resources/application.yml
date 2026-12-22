@@ -1,0 +1,56 @@
+server:
+  port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/html,text/css,application/javascript
+    min-response-size: 2KB
+
+spring:
+  main:
+    banner-mode: 'off'
+  config:
+    # IDE、jar和Docker共用根目录.env中的同一个切换字段。
+    import: optional:file:./.env[.properties]
+  sql:
+    init:
+      mode: never
+  datasource:
+    hikari:
+      # 数据库默认值和 ON UPDATE 使用连接的会话时区。
+      connection-init-sql: "SET time_zone = '+00:00'"
+  profiles:
+    # 未带外部配置的旧启动仍兼容dev；正常启动读取根目录.env。
+    active: ${COMPOSE_PROFILES:dev}
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 默认禁止连接和写入现场。确认实际地址／类型／单位后再使用点位示例配置。
+cleaning:
+  history:
+    # 仅限制指定系统的统计，运行记录与原始采样仍可查询。
+    statistics-system: QJXT-01
+    statistics-from: "2026-11-28T19:27:04.527+08:00"
+  plc:
+    enabled: false
+    # 仅处理已确认分发的原始队列分段。ARCHIVE 校验归档后移除散文件，PREVIEW 仅统计，OFF 关闭。
+    # 满期后仍须逐包核实业务凭据、待写状态和保留标记。缺证据的旧包继续保留。
+    segment-retention:
+      mode: ARCHIVE
+      hours: 2
+      days: 7
+      purge-enabled: true
+    worker-interval-ms: 50
+    queue-capacity: 256
+    devices: []

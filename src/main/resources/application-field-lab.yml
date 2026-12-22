@@ -1,0 +1,5 @@
+# 启用 field-lab 时加载独立联调配置，缺少文件时直接报错。
+# 相对路径基于项目根目录；不需要 additional-location 启动参数。
+spring:
+  config:
+    import: file:./tools/plc-field-lab/config/application-field-lab.yml

@@ -1,0 +1,1000 @@
+# 归属已由用户确认：动力W1～W4；D30/D31→W1，D32/D33→W2，D34/D35→W3，D36/D37→W4。
+# R1～R8、S1～S8为项目内部索/传感器编号，按上述通道顺序填写；不是额外的PLC地址。
+# 2026-10-28用户确认：普通D为INT；编码器D53/54、D55/56、D57/58、D59/60为DINT；M3为总故障有效位，D3为详细原因。
+# 最新PLC点位配置：系统 → 1～4号绞机 → 故障明细 → 远程写入。
+# 中文说明全部使用YAML注释，不增加description/name等字段，不进入Java对象或采集数据。
+# 模板不自动加载；现场main默认读取field-config/plc.yml。
+# 用户给定映射：D引用地址=40001+D编号，M引用地址=M编号+1。
+# address直接填报文零基地址，D/M均取标签编号；引用地址只写在注释，不重复加偏移。
+# 示例模板读取默认关闭；现场field-config/plc.yml中54个读取点已统一启用，地址已按用户规则补齐。
+# data-type/byte-order为null表示尚未确认；32位字序用D0/D1已知值实测。
+# D0～D1字序测试：已知1234567890=0x499602D2，高字18838、低字722；本工具只读不写测试值。
+# 类型可选BOOLEAN/INT16/UINT16/INT32/UINT32/FLOAT32/FLOAT64，字序可选ABCD/BADC/CDAB/DCBA。
+# 当前网络解码为value=raw×scale+offset；BOOLEAN按位读取，active-value只解释有效极性。
+# 八路拉力kg=(raw-10)×0.001×101.9716；电机等效拉力kg=raw×0.35×163.0883/(9.80665×0.16)。
+# 同机两索合力为两路拉力之和，系统总力为八路同批之和；电机等效力单独保留。
+# 编码器原码不是高度：r=(count-bottom)/8192；每台bottom必须现场分别实测。
+# r≤12时h=r×1.043；12<r≤24时h=12.516+(r-12)×1.1069；r>24时h=25.7988+(r-24)×1.171，h单位m。
+# 速度按同一连续运行段的高度差/轴计时差×60计算，单位m/min；不再使用旧D61～D65速度点。
+# 没有独立圆环高度点，不配置ringHeight，也不把四机平均高度冒充圆环真实高度。
+# 已接入D201/独立方向/编码器分段高度/轴计时速度；M106为正式整轮边界。
+# 正式依据：docs/plc-realtime-point-review-20261025.md、docs/plc-data-omissions-20261025.md。
+cleaning:
+  plc:
+    enabled: true
+    worker-interval-ms: 50
+    queue-capacity: 256
+    devices:
+      - id: ""                  # 本地通信设备编号
+        enabled: true
+        writes-enabled: false
+        host: ""                # 直接填写现场PLC的局域网IP
+        port: 502
+        unit-id: 1              # 用户已确认站号为1
+        runtime-interval-ms: 500
+        alarm-interval-ms: 100
+        control-idle-interval-ms: 5000
+        control-verify-interval-ms: 100
+        request-timeout-ms: 1000
+        # 急停确认只接受独立读点及现场核实的停止槽位。
+        confirm-emergency-stopped: false
+        emergency-stop-slots: []
+        # 信捷《Modbus TCP 报文格式解析》第1页：寄存器单次读写最多120个。
+        max-read-registers: 120
+        max-write-registers: 120
+        configuration-version: null  # 实际参数版本，不能按进程重启时间生成
+        encoder-bottom-counts: {}     # 实测后填写，例如1:计数、2:计数；不能把未知底部写成0
+        encoder-reference-height: 1   # 标定计数所在高度m
+        verified-lowest-encoder-counts: {} # 实测最低位后填写，确认计数锚定业务高度1m
+        operation-mode-covers-force-batch: true
+        motor-force-divisor: 100      # 原转矩公式结果再除以此数，输出kg
+        height-min: 1              # 四机统一最低高度，单位m
+        height-max: 27              # 四机统一最高高度，单位m
+        points:
+          - {id: operation-mode, symbol: M10, field: operationMode, read-group-key: RUN_STATE, enabled: true,
+             index: 1, address: 10, function-code: 1, data-type: BOOLEAN, byte-order: ABCD, scale: 1, offset: 0, active-value: 1, unit: ""}
+          # 五项运行参数的八个读回寄存器，启动时间精确到分钟。
+          - {id: settings-start-hour, symbol: D105, field: settingsStartHour, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 105, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: settings-start-minute, symbol: D106, field: settingsStartMinute, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 106, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+          - {id: settings-interval-hour, symbol: D108, field: settingsIntervalHour, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 108, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: settings-interval-minute, symbol: D109, field: settingsIntervalMinute, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 109, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+          - {id: settings-speed, symbol: D110, field: settingsSpeed, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 110, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "m/min"}
+          - {id: settings-down-speed, symbol: D91, field: settingsDownSpeed, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 91, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "m/min"}
+          - {id: settings-top-dwell-hour, symbol: D111, field: settingsTopDwellHour, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 111, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: settings-top-dwell-minute, symbol: D112, field: settingsTopDwellMinute, read-group-key: RUN_PARAMETERS, index: 1, enabled: false, address: 112, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+
+          - {id: emergency-feedback, field: emergency, read-group-key: EMERGENCY_FEEDBACK, enabled: false}
+          # M10只读，0手动、1自动；功能码和报文地址须由现场确认后填写。
+
+          # M106上升沿开始整轮、下降沿结束；M60/M61在轮内锁存，结束批先读异常位再结算。
+          # M区地址已按用户给定规则补齐。D10/M204不作为历史边界。
+          - {id: automaticCycleActive-1, symbol: M106, field: automaticCycleActive, read-group-key: RUN_STATE, index: 1, enabled: false, address: 106, function-code: 1, data-type: BOOLEAN, byte-order: ABCD, scale: 1, offset: 0, active-value: 1, unit: ""}  # M106引用地址00107；报文地址106
+          - {id: cycleAbnormal-1, symbol: M60, field: cycleAbnormal, read-group-key: RUN_STATE, index: 1, enabled: false, address: 60, function-code: 1, data-type: BOOLEAN, byte-order: ABCD, scale: 1, offset: 0, active-value: 1, unit: ""}  # M60引用地址00061；报文地址60
+          - {id: cycleAbnormalEnd-1, symbol: M61, field: cycleAbnormalEnd, read-group-key: RUN_STATE, index: 1, enabled: false, address: 61, function-code: 1, data-type: BOOLEAN, byte-order: ABCD, scale: 1, offset: 0, active-value: 1, unit: ""}  # M61引用地址00062；报文地址61
+          # PLC累计数只用于显示；普通单D已确认INT16，清零、回卷及断电保持行为另行现场核对。
+          - {id: downwardCompletedCount-1, symbol: D11, field: downwardCompletedCount, read-group-key: RUN_STATE, index: 1, enabled: false, address: 11, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, unit: ""}  # D11引用地址40012；报文地址11
+          - {id: upwardFaultCount-1, symbol: D12, field: upwardFaultCount, read-group-key: RUN_STATE, index: 1, enabled: false, address: 12, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, unit: ""}  # D12引用地址40013；报文地址12
+          - {id: downwardFaultCount-1, symbol: D13, field: downwardFaultCount, read-group-key: RUN_STATE, index: 1, enabled: false, address: 13, function-code: 3, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, unit: ""}  # D13引用地址40014；报文地址13
+          # ==================== 一、系统状态与运行事实 ====================
+          # 系统状态：D201，1运行、2待机、3检修、4故障。
+          # 保留PLC状态码；通信在线由TCP连接提供，不从状态码猜测。
+          - id: "systemState-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D201"  # 引用地址40202；address填写报文地址201
+            field: "systemState"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 201  # D201报文零基地址；引用地址40202
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+          # 系统自动运行方向/上下文原码：D202。
+          # D202仅保留原值；总方向M412/M401，四台方向M402～M409，1激活、0未激活。
+          - id: "systemDirectionRaw-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D202"  # 引用地址40203；address填写报文地址202
+            field: "systemDirectionRaw"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 202  # D202报文零基地址；引用地址40203
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+          # 总运行上行：M412，1激活、0未激活。
+          - id: "systemUp-1"
+            symbol: "M412"
+            field: "systemUp"
+            read-group-key: RUN_STATE
+            index: 1
+            enabled: false
+            address: 412
+            function-code: 1
+            data-type: BOOLEAN
+            byte-order: ABCD
+            scale: 1
+            offset: 0
+            active-value: 1
+            unit: ""
+            raw-unit: "bool"
+          # 总运行下行：M401，1激活、0未激活。
+          - id: "systemDown-1"
+            symbol: "M401"
+            field: "systemDown"
+            read-group-key: RUN_STATE
+            index: 1
+            enabled: false
+            address: 401
+            function-code: 1
+            data-type: BOOLEAN
+            byte-order: ABCD
+            scale: 1
+            offset: 0
+            active-value: 1
+            unit: ""
+            raw-unit: "bool"
+          # 系统总故障位：M3，1有故障、0未激活；此极性已经确认。
+          - id: "fault-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M3"  # 引用地址00004；address填写报文地址3
+            field: "fault"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 3  # M3报文零基地址；引用地址00004
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+          # 系统故障码：D3，保留PLC原始故障分类。
+          # 10～13电机1～4使能故障，15～18电机1～4运行故障，20～27拉力1～8异常，
+          # 28～35传感器1～8故障，40～43编码器1～4异常；保持/清零及并发语义待确认。
+          - id: "faultCode-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D3"  # 引用地址40004；address填写报文地址3
+            field: "faultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 3  # D3报文零基地址；引用地址40004
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+          # PLC完整上行完成次数：D10。
+          # 不是今日次数或本次进程次数；类型已确认INT16，断电保持、清零/回卷规则待现场核对。
+          - id: "upwardCompletedCount-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D10"  # 引用地址40011；address填写报文地址10
+            field: "upwardCompletedCount"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 10  # D10报文零基地址；引用地址40011
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "count"  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+          # 本次自动运行计时原码：D16～D17，已知为32位。
+          # 停止/中断后重新计时；确认INT32/UINT32、时间单位和字序后启用，不当累计工时。
+          - id: "automaticRunTimeRaw-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D16"  # 引用地址40017；address填写报文地址16
+            field: "automaticRunTimeRaw"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 16  # D16报文零基地址；引用地址40017
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: null  # 实际PLC存储类型，null项需确认后填写
+            byte-order: null  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+          # 自动往返一轮完成：M204，上去再下来算一轮。
+          # 不是单独上行结束；保持/脉冲及清零规则待确认，不能每读到一次1就新增一轮。
+          - id: "cycleCompleted-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M204"  # 引用地址00205；address填写报文地址204
+            field: "cycleCompleted"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 204  # M204报文零基地址；引用地址00205
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+          # 32位字序现场验证：D0～D1。
+          # PLC人员准备已知值1234567890后读取，实测ABCD/CDAB等字序；本点不是生产测量。
+          - id: "wordOrderProbe-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D0"  # 引用地址40001；address填写报文地址0
+            field: "wordOrderProbe"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 0  # D0报文零基地址；引用地址40001
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "INT32"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: CDAB  # 已保存D0/D1测试常数实测匹配CDAB
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+
+          # ==================== 二-1、1号绞机及两路传感器 ====================
+          # 1号绞机上行指示：M402，1表示上行指示激活。
+          # 与本机下行位配对：1/0上行，0/1下行，0/0无方向指示，1/1冲突；不单凭0/0认定机械已停止。
+          - id: "winchUp-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M402"  # 引用地址00403；address填写报文地址402
+            field: "winchUp"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 402  # M402报文零基地址；引用地址00403
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 1号绞机下行指示：M403，1表示下行指示激活。
+          - id: "winchDown-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M403"  # 引用地址00404；address填写报文地址403
+            field: "winchDown"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 403  # M403报文零基地址；引用地址00404
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 1号绞机编码器原始计数：D53～D54，DINT有符号32位。
+          # 该值不是米；按文件顶部的分层公式和本机实测底部值换算高度，不能继续使用旧D80～D83高度点。
+          - id: "encoderCount-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D53"  # 引用地址40054；address填写报文地址53
+            field: "encoderCount"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 53  # D53报文零基地址；引用地址40054
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "INT32"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: null  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "count"  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 1号绞机连续运行计时：D66，单位秒。
+          # 用户已确认INT16、单位秒、连续运行计时准确；停止后重新计时，每轴只占一个D寄存器。
+          # 后续速度使用同一连续运行段的高度差/计时差×60，不用绝对高度除以当前计时。
+          - id: "axisRunSeconds-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D66"  # 引用地址40067；address填写报文地址66
+            field: "axisRunSeconds"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 66  # D66报文零基地址；引用地址40067
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户已明确为INT，16位有符号整数
+            byte-order: ABCD  # 单个16位寄存器按协议高字节在前读取
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "s"  # value输出单位；空字符串表示无单位
+            raw-unit: "s"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 1号绞机第1路拉力（全系统第1路）：D30。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D30"  # 引用地址40031；address填写报文地址30
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 30  # D30报文零基地址；引用地址40031
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+            rope-id: "R1"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S1"  # 按D30～D37顺序对应拉力传感器1，内部编号
+          # 1号绞机第2路拉力（全系统第2路）：D31。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D31"  # 引用地址40032；address填写报文地址31
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 31  # D31报文零基地址；引用地址40032
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+            rope-id: "R2"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S2"  # 按D30～D37顺序对应拉力传感器2，内部编号
+          # 1号绞机电机力矩换算的等效拉力：D70，有符号16位INT。
+          # value=raw×0.35×163.0883/(9.80665×0.16)，输出kg；这不是力矩原始单位，也不计入两索/八索合力。
+          - id: "winchTorque-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: D70
+            field: "winchTorque"  # 采集字段标识，不是中文说明
+            read-group-key: MOTOR_FORCE
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 70
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16
+            byte-order: ABCD
+            scale: "36.37895267497055569435026232199579"  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+
+          # ==================== 二-2、2号绞机及两路传感器 ====================
+          # 2号绞机上行指示：M404，1表示上行指示激活。
+          # 与本机下行位配对：1/0上行，0/1下行，0/0无方向指示，1/1冲突；不单凭0/0认定机械已停止。
+          - id: "winchUp-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M404"  # 引用地址00405；address填写报文地址404
+            field: "winchUp"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 404  # M404报文零基地址；引用地址00405
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 2号绞机下行指示：M405，1表示下行指示激活。
+          - id: "winchDown-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M405"  # 引用地址00406；address填写报文地址405
+            field: "winchDown"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 405  # M405报文零基地址；引用地址00406
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 2号绞机编码器原始计数：D55～D56，DINT有符号32位。
+          # 该值不是米；按文件顶部的分层公式和本机实测底部值换算高度，不能继续使用旧D80～D83高度点。
+          - id: "encoderCount-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D55"  # 引用地址40056；address填写报文地址55
+            field: "encoderCount"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 55  # D55报文零基地址；引用地址40056
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "INT32"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: null  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "count"  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 2号绞机连续运行计时：D67，单位秒。
+          # 用户已确认INT16、单位秒、连续运行计时准确；停止后重新计时，每轴只占一个D寄存器。
+          # 后续速度使用同一连续运行段的高度差/计时差×60，不用绝对高度除以当前计时。
+          - id: "axisRunSeconds-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D67"  # 引用地址40068；address填写报文地址67
+            field: "axisRunSeconds"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 67  # D67报文零基地址；引用地址40068
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户已明确为INT，16位有符号整数
+            byte-order: ABCD  # 单个16位寄存器按协议高字节在前读取
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "s"  # value输出单位；空字符串表示无单位
+            raw-unit: "s"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 2号绞机第1路拉力（全系统第3路）：D32。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D32"  # 引用地址40033；address填写报文地址32
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 32  # D32报文零基地址；引用地址40033
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+            rope-id: "R3"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S3"  # 按D30～D37顺序对应拉力传感器3，内部编号
+          # 2号绞机第2路拉力（全系统第4路）：D33。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D33"  # 引用地址40034；address填写报文地址33
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 33  # D33报文零基地址；引用地址40034
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+            rope-id: "R4"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S4"  # 按D30～D37顺序对应拉力传感器4，内部编号
+          # 2号绞机电机力矩换算的等效拉力：D71，有符号16位INT。
+          # value=raw×0.35×163.0883/(9.80665×0.16)，输出kg；这不是力矩原始单位，也不计入两索/八索合力。
+          - id: "winchTorque-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: D71
+            field: "winchTorque"  # 采集字段标识，不是中文说明
+            read-group-key: MOTOR_FORCE
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 71
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16
+            byte-order: ABCD
+            scale: "36.37895267497055569435026232199579"  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+
+          # ==================== 二-3、3号绞机及两路传感器 ====================
+          # 3号绞机上行指示：M406，1表示上行指示激活。
+          # 与本机下行位配对：1/0上行，0/1下行，0/0无方向指示，1/1冲突；不单凭0/0认定机械已停止。
+          - id: "winchUp-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M406"  # 引用地址00407；address填写报文地址406
+            field: "winchUp"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 406  # M406报文零基地址；引用地址00407
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 3号绞机下行指示：M407，1表示下行指示激活。
+          - id: "winchDown-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M407"  # 引用地址00408；address填写报文地址407
+            field: "winchDown"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 407  # M407报文零基地址；引用地址00408
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 3号绞机编码器原始计数：D57～D58，DINT有符号32位。
+          # 该值不是米；按文件顶部的分层公式和本机实测底部值换算高度，不能继续使用旧D80～D83高度点。
+          - id: "encoderCount-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D57"  # 引用地址40058；address填写报文地址57
+            field: "encoderCount"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 57  # D57报文零基地址；引用地址40058
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "INT32"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: null  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "count"  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 3号绞机连续运行计时：D68，单位秒。
+          # 用户已确认INT16、单位秒、连续运行计时准确；停止后重新计时，每轴只占一个D寄存器。
+          # 后续速度使用同一连续运行段的高度差/计时差×60，不用绝对高度除以当前计时。
+          - id: "axisRunSeconds-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D68"  # 引用地址40069；address填写报文地址68
+            field: "axisRunSeconds"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 68  # D68报文零基地址；引用地址40069
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户已明确为INT，16位有符号整数
+            byte-order: ABCD  # 单个16位寄存器按协议高字节在前读取
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "s"  # value输出单位；空字符串表示无单位
+            raw-unit: "s"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 3号绞机第1路拉力（全系统第5路）：D34。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-5"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D34"  # 引用地址40035；address填写报文地址34
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 5  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 34  # D34报文零基地址；引用地址40035
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+            rope-id: "R5"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S5"  # 按D30～D37顺序对应拉力传感器5，内部编号
+          # 3号绞机第2路拉力（全系统第6路）：D35。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-6"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D35"  # 引用地址40036；address填写报文地址35
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 6  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 35  # D35报文零基地址；引用地址40036
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+            rope-id: "R6"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S6"  # 按D30～D37顺序对应拉力传感器6，内部编号
+          # 3号绞机电机力矩换算的等效拉力：D72，有符号16位INT。
+          # value=raw×0.35×163.0883/(9.80665×0.16)，输出kg；这不是力矩原始单位，也不计入两索/八索合力。
+          - id: "winchTorque-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: D72
+            field: "winchTorque"  # 采集字段标识，不是中文说明
+            read-group-key: MOTOR_FORCE
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 72
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16
+            byte-order: ABCD
+            scale: "36.37895267497055569435026232199579"  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+
+          # ==================== 二-4、4号绞机及两路传感器 ====================
+          # 4号绞机上行指示：M408，1表示上行指示激活。
+          # 与本机下行位配对：1/0上行，0/1下行，0/0无方向指示，1/1冲突；不单凭0/0认定机械已停止。
+          - id: "winchUp-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M408"  # 引用地址00409；address填写报文地址408
+            field: "winchUp"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 408  # M408报文零基地址；引用地址00409
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+          # 4号绞机下行指示：M409，1表示下行指示激活。
+          - id: "winchDown-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "M409"  # 引用地址00410；address填写报文地址409
+            field: "winchDown"  # 采集字段标识，不是中文说明
+            read-group-key: RUN_STATE
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 409  # M409报文零基地址；引用地址00410
+            function-code: 1  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "BOOLEAN"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: "ABCD"  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "bool"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+          # 4号绞机编码器原始计数：D59～D60，DINT有符号32位。
+          # 该值不是米；按文件顶部的分层公式和本机实测底部值换算高度，不能继续使用旧D80～D83高度点。
+          - id: "encoderCount-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D59"  # 引用地址40060；address填写报文地址59
+            field: "encoderCount"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 59  # D59报文零基地址；引用地址40060
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: "INT32"  # 实际PLC存储类型，null项需确认后填写
+            byte-order: null  # 32位先通过D0/D1实测；null项需确认后填写
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "count"  # value输出单位；空字符串表示无单位
+            raw-unit: "count"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+          # 4号绞机连续运行计时：D69，单位秒。
+          # 用户已确认INT16、单位秒、连续运行计时准确；停止后重新计时，每轴只占一个D寄存器。
+          # 后续速度使用同一连续运行段的高度差/计时差×60，不用绝对高度除以当前计时。
+          - id: "axisRunSeconds-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D69"  # 引用地址40070；address填写报文地址69
+            field: "axisRunSeconds"  # 采集字段标识，不是中文说明
+            read-group-key: HEIGHT_SPEED
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 69  # D69报文零基地址；引用地址40070
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户已明确为INT，16位有符号整数
+            byte-order: ABCD  # 单个16位寄存器按协议高字节在前读取
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "s"  # value输出单位；空字符串表示无单位
+            raw-unit: "s"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+          # 4号绞机第1路拉力（全系统第7路）：D36。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-7"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D36"  # 引用地址40037；address填写报文地址36
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 7  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 36  # D36报文零基地址；引用地址40037
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+            rope-id: "R7"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S7"  # 按D30～D37顺序对应拉力传感器7，内部编号
+          # 4号绞机第2路拉力（全系统第8路）：D37。
+          # value=(raw-10)×0.001×101.9716，输出kg；不再使用旧D40～D47作为本批原始拉力点。
+          # 用户已确认普通D为INT16；按上述已定公式换算，负值不自动截成0，不重复进行N/kg换算。
+          - id: "ropeTension-8"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D37"  # 引用地址40038；address填写报文地址37
+            field: "ropeTension"  # 采集字段标识，不是中文说明
+            read-group-key: SENSOR_FORCE
+            index: 8  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 37  # D37报文零基地址；引用地址40038
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: "0.1019716"  # 换算比例，不能重复换算
+            offset: "-1.019716"  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+            rope-id: "R8"  # 本路钢绳内部编号，与同号拉力通道对应
+            sensor-id: "S8"  # 按D30～D37顺序对应拉力传感器8，内部编号
+          # 4号绞机电机力矩换算的等效拉力：D73，有符号16位INT。
+          # value=raw×0.35×163.0883/(9.80665×0.16)，输出kg；这不是力矩原始单位，也不计入两索/八索合力。
+          - id: "winchTorque-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: D73
+            field: "winchTorque"  # 采集字段标识，不是中文说明
+            read-group-key: MOTOR_FORCE
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 73
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16
+            byte-order: ABCD
+            scale: "36.37895267497055569435026232199579"  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: "kg"  # value输出单位；空字符串表示无单位
+            raw-unit: "raw"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+
+          # ==================== 三、电机补充故障原码 ====================
+          # 1号电机使能故障补充原码：D300。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorEnableFaultCode-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D300"  # 引用地址40301；address填写报文地址300
+            field: "motorEnableFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 300  # D300报文零基地址；引用地址40301
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 1号电机运行故障补充原码：D304。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorRunningFaultCode-1"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D304"  # 引用地址40305；address填写报文地址304
+            field: "motorRunningFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 1  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 304  # D304报文零基地址；引用地址40305
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W1"  # 按用户确认顺序归属动力1号，同机所有点统一使用此内部编号
+          # 2号电机使能故障补充原码：D301。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorEnableFaultCode-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D301"  # 引用地址40302；address填写报文地址301
+            field: "motorEnableFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 301  # D301报文零基地址；引用地址40302
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 2号电机运行故障补充原码：D305。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorRunningFaultCode-2"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D305"  # 引用地址40306；address填写报文地址305
+            field: "motorRunningFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 2  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 305  # D305报文零基地址；引用地址40306
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W2"  # 按用户确认顺序归属动力2号，同机所有点统一使用此内部编号
+          # 3号电机使能故障补充原码：D302。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorEnableFaultCode-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D302"  # 引用地址40303；address填写报文地址302
+            field: "motorEnableFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 302  # D302报文零基地址；引用地址40303
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 3号电机运行故障补充原码：D306。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorRunningFaultCode-3"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D306"  # 引用地址40307；address填写报文地址306
+            field: "motorRunningFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 3  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 306  # D306报文零基地址；引用地址40307
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W3"  # 按用户确认顺序归属动力3号，同机所有点统一使用此内部编号
+          # 4号电机使能故障补充原码：D303。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorEnableFaultCode-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D303"  # 引用地址40304；address填写报文地址303
+            field: "motorEnableFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 303  # D303报文零基地址；引用地址40304
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+          # 4号电机运行故障补充原码：D307。
+          # 类型按已确认的普通D使用INT16；原码具体含义及保持/复位待核对，不猜测驱动器故障说明。
+          - id: "motorRunningFaultCode-4"  # 点位唯一编号，采集文件按此编号区分来源
+            symbol: "D307"  # 引用地址40308；address填写报文地址307
+            field: "motorRunningFaultCode"  # 采集字段标识，不是中文说明
+            read-group-key: FAULT_STATUS
+            index: 4  # 系统点为1；本机点为1～4；索拉力为1～8
+            enabled: false  # 核对下列接入配置后再改为true
+            address: 307  # D307报文零基地址；引用地址40308
+            function-code: 3  # 1=读线圈，3=读保持寄存器；以PLC映射为准
+            data-type: INT16  # 用户确认普通D为INT，16位有符号整数
+            byte-order: ABCD  # 单字INT不涉及跨寄存器字序
+            scale: 1  # 换算比例，不能重复换算
+            offset: 0  # 换算偏移
+            active-value: 1  # 位信号值等于此值时视为激活
+            invalid-value: null  # 仅填写PLC明确约定的无效码
+            unit: ""  # value输出单位；空字符串表示无单位
+            raw-unit: "code"  # PLC原值单位标记
+            winch-id: "W4"  # 按用户确认顺序归属动力4号，同机所有点统一使用此内部编号
+
+          - {id: next-start-hour, symbol: D20, field: nextStartHour, read-group-key: RUN_STATE, enabled: false, address: 20, function-code: 3, data-type: INT16, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: next-start-minute, symbol: D21, field: nextStartMinute, read-group-key: RUN_STATE, enabled: false, address: 21, function-code: 3, data-type: INT16, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+
+        # ==================== 四、远程写入；现场采集main不会执行本节 ====================
+        # M15为远程急停写入目标，已确认写1；不是急停状态反馈，不复用旧M2/M50。
+        emergency-stop:
+          enabled: false         # 写入单独联调，保持关闭
+          symbol: "M15"  # 引用地址00016；address填写报文地址15
+          address: 15  # M15报文零基地址；引用地址00016
+          function-code: 5       # 写单线圈
+          data-type: BOOLEAN
+          byte-order: ABCD
+          scale: 1
+          offset: 0
+          value: 1               # 已确认的急停申请值；应答不等于机械已经停止
+
+        # 八个参数写应答成功且窗口复核通过后提交一次。
+        parameter-commit: {id: commit-run-parameters, symbol: M20, enabled: false, address: 20, function-code: 5, data-type: BOOLEAN, scale: 1, offset: 0, value: 1}
+        parameters:
+          - {id: write-start-hour, symbol: D100, field: startHour, enabled: false, address: 100, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: write-start-minute, symbol: D101, field: startMinute, enabled: false, address: 101, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+          - {id: write-interval-hour, symbol: D102, field: intervalHour, enabled: false, address: 102, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: write-interval-minute, symbol: D103, field: intervalMinute, enabled: false, address: 103, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
+          - {id: write-speed, symbol: D104, field: settingSpeed, enabled: false, address: 104, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "m/min"}
+          - {id: write-down-speed, symbol: D90, field: settingDownSpeed, enabled: false, address: 90, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "m/min"}
+          - {id: write-top-dwell-hour, symbol: D113, field: topDwellHour, enabled: false, address: 113, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "h"}
+          - {id: write-top-dwell-minute, symbol: D114, field: topDwellMinute, enabled: false, address: 114, function-code: 6, data-type: INT16, byte-order: ABCD, scale: 1, offset: 0, encoding: IDENTITY, unit: "min"}
